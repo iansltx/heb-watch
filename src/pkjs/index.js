@@ -304,12 +304,12 @@ function fetchList() {
   var url = settings().ListUrl;
   var listId = extractListId(url);
   if (!listId) {
-    sendStatus(ST_NO_URL, 'Set list URL in phone settings');
+    sendStatus(ST_NO_URL, 'Share from H-E-B app');
     return;
   }
   var endpoint = endpointFor(url);
   if (!/^https?:\/\//i.test(endpoint)) {
-    sendStatus(ST_NO_URL, 'Set list URL in phone settings');
+    sendStatus(ST_NO_URL, 'Share from H-E-B app');
     return;
   }
   fetching = true;
@@ -428,7 +428,7 @@ Pebble.addEventListener('webviewclosed', function (e) {
 Pebble.addEventListener('ready', function () {
   var listId = extractListId(settings().ListUrl);
   if (!listId) {
-    sendStatus(ST_NO_URL, 'Set list URL in phone settings');
+    sendStatus(ST_NO_URL, 'Share from H-E-B app');
     return;
   }
   // Serve cache immediately (fast startup), then refresh in the background —

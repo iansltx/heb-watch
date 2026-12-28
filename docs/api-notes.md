@@ -160,6 +160,26 @@ Imperva's enforcement tightened since the original capture:
   anything to the watch. The real-Chrome relay achieves the same outcome without
   touching the app.
 
+## Android companion (share-target app)
+
+`companion/` implements the share-target route. Findings that shaped it:
+
+* The My H-E-B share sheet (`defpackage.gpr` in the decompiled APK) emits
+  `ACTION_SEND`, `text/plain`, `EXTRA_TITLE` = list name, `EXTRA_TEXT` =
+  `https://www.heb.com/shopping-list/shared/<uuid>` — no items or aisles.
+* Loading that URL in a WebView gives a real browser context; the SSR page's
+  `__NEXT_DATA__.props.pageProps.listData` carries every item with
+  `product.fullDisplayName`, `product.productLocation.location` (aisle),
+  `groupHeader`, `quantity`, `checked` — the same shape as GraphQL.
+* The companion pushes those as AppMessages over the Core Devices app's
+  PebbleKit broadcast protocol (JSON dialect; legacy binary fallback), reusing
+  the existing watch-app message keys (Begin/Item*/End). Toggles from the
+  watch come back over `ACTION_RECEIVE` and are stored locally.
+* Android WebView's UA carries a `; wv` token that Imperva treats as suspicious;
+  the companion overrides the UA to regular mobile Chrome. Old WebView engines
+  (emulator API 30/33 images) still can't solve the challenge; current phone
+  WebViews (Chrome 15x) are expected to behave like desktop Chrome did.
+
 ## Settings
 
 * App settings page is generated locally by Clay (`@rebble/clay`) as a `data:` URI —

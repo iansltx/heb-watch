@@ -390,7 +390,7 @@ static void update_status_line(void) {
       break;
     case ST_NO_URL:
       safe_copy(s_status_message, sizeof(s_status_message),
-                "Set list URL in phone settings");
+                "Share from H-E-B app");
       break;
     case ST_ERROR:
       // s_status_message already holds the error text

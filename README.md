@@ -72,6 +72,54 @@ Verified live (Sept 2026): real list from `www.heb.com/graphql` through the
 Core Devices app on a Pebble Time 2 — fetch, display, and check-off all work;
 the phone-side request is not blocked by H-E-B's bot protection.
 
+## Companion app (share from the H-E-B app)
+
+`companion/` is an Android share-target app that takes the shared list link
+from the H-E-B app's **Share** sheet (the My H-E-B app's share action sends
+the list title + `https://www.heb.com/shopping-list/shared/<uuid>`), loads the
+shared list page in a WebView (a real browser context — passes Imperva's
+sensor challenge), reads `props.pageProps.listData` from `__NEXT_DATA__`, and
+pushes the items — name, **aisle/location**, category, quantity, checked —
+straight to the watch over the Pebble phone app's AppMessage broadcast
+protocol (Core JSON dialect, legacy binary fallback). No relay needed.
+
+It's plain Java with no AndroidX/Gradle: build with the SDK command-line
+tools only.
+
+```sh
+./companion/build.sh                       # -> build/companion/heb-list-bridge.apk
+adb install -r build/companion/heb-list-bridge.apk   # or copy to the phone and open
+```
+
+(`ANDROID_HOME` / `BUILD_TOOLS` override the SDK location; the committed
+`companion/heblist.keystore` signs the APK so later builds install over the
+top.)
+
+**Using it**
+
+1. In the H-E-B app, open your shopping list → Share → **HEB List Bridge**.
+   The watch app opens and fills in (H-E-B name, items, aisles, categories).
+2. Checking an item off on the watch is recorded locally by the companion (per
+   item id) and merged into every later push, same idea as the pkjs checks.
+3. Refresh on the watch (long-press select) → the companion posts a
+   notification; tap it to re-fetch from H-E-B and push the fresh list.
+4. The sort spinner in the companion app offers the same five orders as the
+   watch settings (category, most efficient route ±, A-Z, Z-A).
+
+Leave the watch app's *Shared list URL* empty when using the companion (the
+header shows *Share from H-E-B app*); the relay URL setting still works
+alongside it if you prefer. The companion's AppMessage key numbers are
+hardcoded in `PebbleBridge.java` — they must match `package.json`'s
+`messageKeys` order (10000 + index).
+
+> **WebView caveat:** the companion relies on the phone's Android System
+> WebView being modern enough to solve H-E-B's sensor challenge (it's
+> Chrome-based and updated by Play). The pipeline was verified end-to-end on
+> an emulator against the captured SSR page; the emulator's own 2022-era
+> WebView was too old to pass the live challenge, so the first live share on
+> your phone is the real-network test. If H-E-B still blocks the WebView on
+> your phone, the relay (below) remains the fallback.
+
 ## When H-E-B blocks the phone (401)
 
 H-E-B's web API sits behind Imperva bot protection. Plain HTTP clients —
