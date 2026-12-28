@@ -22,7 +22,10 @@
 // ?sort=...&sortDirection=... query parameters, which the page renders
 // server-side (props.pageProps.listData in __NEXT_DATA__).
 //
-// Env: HEADED=1 to show the Chrome window, HOST=127.0.0.1 to bind localhost only.
+// Env: HEADED=1 to show the Chrome window, HOST=127.0.0.1 to bind localhost only,
+// CHROME_PATH=/path/to/chrome|chromium to use a specific browser binary,
+// PROFILE_DIR=/data/profile to keep cookies across restarts (persistent profile),
+// NO_SANDBOX=1 for containers (auto-enabled when running as root).
 
 'use strict';
 
@@ -32,29 +35,70 @@ const { chromium } = require('playwright-core');
 const PORT = parseInt(process.argv[2], 10) || 8917;
 const HOST = process.env.HOST || '0.0.0.0';
 const HEADLESS = process.env.HEADED !== '1';
+const CHROME_PATH = process.env.CHROME_PATH || null;
+const PROFILE_DIR = process.env.PROFILE_DIR || null;
+const NO_SANDBOX = process.env.NO_SANDBOX === '1' ||
+  (typeof process.getuid === 'function' && process.getuid() === 0);
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 ' +
   '(KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36';
 
+const LAUNCH_ARGS = ['--disable-blink-features=AutomationControlled'];
+if (NO_SANDBOX) LAUNCH_ARGS.push('--no-sandbox', '--disable-dev-shm-usage');
+
 let browser = null;
 let context = null;
 
+const STEALTH_SCRIPT = () => {
+  Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+};
+
+async function launchAny(opts) {
+  if (CHROME_PATH) {
+    return chromium.launch({ ...opts, executablePath: CHROME_PATH });
+  }
+  try {
+    return await chromium.launch({ ...opts, channel: 'chrome' });
+  } catch (e) {
+    // No system Chrome installed — fall back to Playwright's bundled Chromium.
+    return chromium.launch(opts);
+  }
+}
+
+async function launchPersistentAny(dir, opts) {
+  if (CHROME_PATH) {
+    return chromium.launchPersistentContext(dir, { ...opts, executablePath: CHROME_PATH });
+  }
+  try {
+    return await chromium.launchPersistentContext(dir, { ...opts, channel: 'chrome' });
+  } catch (e) {
+    return chromium.launchPersistentContext(dir, opts);
+  }
+}
+
 async function ensureBrowser() {
-  if (browser && browser.isConnected()) return;
-  browser = await chromium.launch({
-    channel: 'chrome',
-    headless: HEADLESS,
-    args: ['--disable-blink-features=AutomationControlled'],
-  });
-  context = await browser.newContext({
+  if (context) return;
+  const opts = { headless: HEADLESS, args: LAUNCH_ARGS };
+  const ctxOpts = {
     userAgent: UA,
     locale: 'en-US',
     timezoneId: 'America/Chicago',
     viewport: { width: 1280, height: 900 },
+  };
+  if (PROFILE_DIR) {
+    // Persistent profile: the Imperva sensor cookie survives restarts, so most
+    // requests stay warm. (browser() is null for persistent contexts, so
+    // liveness is tracked through the context itself.)
+    context = await launchPersistentAny(PROFILE_DIR, { ...opts, ...ctxOpts });
+  } else {
+    browser = await launchAny(opts);
+    context = await browser.newContext(ctxOpts);
+  }
+  context.on('close', () => {
+    context = null;
+    browser = null;
   });
-  await context.addInitScript(() => {
-    Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
-  });
+  await context.addInitScript(STEALTH_SCRIPT);
 }
 
 // The site's own shared-list sort URL mapping (from its web bundle).
@@ -139,6 +183,11 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (req.method !== 'POST') {
+    if (req.url === '/healthz') {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('ok');
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     res.end('HEB List relay. POST /graphql/<shared-list-uuid>.');
     return;
@@ -164,9 +213,15 @@ const server = http.createServer((req, res) => {
       send(res, { errors: [{ message: 'relay: missing list id' }] });
       return;
     }
+    const started = Date.now();
     enqueue(() => fetchList(listId, sort, direction)).then((list) => {
+      console.log('%s %s sort=%s/%s items=%d %dms', new Date().toISOString(), listId,
+                  sort, direction, ((list.itemPage && list.itemPage.items) || []).length,
+                  Date.now() - started);
       send(res, { data: { getShoppingListV2: list } });
     }, (err) => {
+      console.log('%s %s sort=%s/%s ERROR %s %dms', new Date().toISOString(), listId,
+                  sort, direction, err && err.message, Date.now() - started);
       send(res, { errors: [{ message: 'relay: ' + (err && err.message ? err.message : String(err)) }] });
     });
   });

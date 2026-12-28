@@ -137,6 +137,29 @@ Imperva's enforcement tightened since the original capture:
   the app expects. Point the app's list URL at the relay's
   `http://<lan-ip>:8917/graphql/<uuid>`.
 
+## My H-E-B Android app findings (v2.91.0.108 APK)
+
+* The app is an Apollo GraphQL client. Its environment enum (obfuscated class
+  `ima`) points production at **`https://api-edge.heb-ecom-api.hebdigital-prd.com/graphql`**
+  (staging: `...hebdigital-stg.com`, cert: `...hebdigital-crt.com`), with OAuth
+  client ids embedded (`l7xx...`, uuids).
+* `api-edge` production is also behind Imperva: a bare POST from the Mac got the
+  502 sensor page (the `crt` host is open — answers 200 with staging data, list
+  not found for real ids). No luck there.
+* The app has a shopping-list share flow
+  (`com.heb.myheb.shoppinglist.sharelist.ui.ShareShoppingListBottomSheet`) that
+  produces `https://www.heb.com/shopping-list/shared/<id>` links, and the
+  shopping-list DTOs (`ShoppingListContext(shoppingListId=...)`,
+  `AddShoppingListItemsInputV2(listId=...)`).
+* Patching the app was evaluated and rejected: the share UI is Jetpack Compose
+  (hard to patch in smali), a re-signed APK requires uninstall/reinstall and
+  breaks store updates, the app bundles Firebase App Check + an integrity-check
+  remote config (server-side enforcement unknown but plausible), and there is no
+  App Check header on the HEB GraphQL client itself — the patch would need to
+  reimplement the Core Devices PebbleKit broadcast protocol in smali to deliver
+  anything to the watch. The real-Chrome relay achieves the same outcome without
+  touching the app.
+
 ## Settings
 
 * App settings page is generated locally by Clay (`@rebble/clay`) as a `data:` URI —

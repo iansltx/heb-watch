@@ -1,0 +1,36 @@
+services:
+  heb-relay:
+    build: .
+    image: heb-relay
+    container_name: heb-relay
+    restart: unless-stopped
+    ports:
+      - "8917:8917"        # change the left side (e.g. 127.0.0.1:8917:8917) to keep it off the LAN
+    volumes:
+      - ./data:/data       # persistent Chrome profile (keeps the Imperva cookie warm across restarts)
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:8917/healthz', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+# Optional HTTPS front door (needed if you expose this beyond the LAN — e.g.
+# port-forwarding from the MiniPC). Caddy gets a Let's Encrypt cert for the
+# hostname you point at the MiniPC, then the watch app's list URL is
+# https://relay.example.com/graphql/<uuid>.
+#
+#  caddy:
+#    image: caddy:2
+#    restart: unless-stopped
+#    ports:
+#      - "80:80"
+#      - "443:443"
+#    volumes:
+#      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+#      - ./caddy-data:/data
+#      - ./caddy-config:/config
+#
+# Caddyfile:
+#   relay.example.com {
+#       reverse_proxy heb-relay:8917
+#   }

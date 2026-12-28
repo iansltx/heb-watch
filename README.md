@@ -94,10 +94,45 @@ URL is used verbatim as the endpoint. The relay honours the sort setting
 (mapped to the page's own `?sort=` parameters) and takes ~2s per request once
 warm (~20s on the first request while Chrome solves the sensor challenge).
 
+### Running the relay on a MiniPC (Docker)
+
+Copy `tools/relay/` to the Linux box and start it with Docker Compose — it
+builds an image with Node + Chromium and keeps a persistent Chrome profile in
+`./data` (so the Imperva cookie stays warm across restarts):
+
+```sh
+scp -r tools/relay you@minipc:~/heb-relay
+ssh you@minipc 'cd ~/heb-relay && docker compose up -d --build'
+```
+
+Smoke-test from anywhere on the network:
+
+```sh
+curl http://<minipc-ip>:8917/healthz          # -> ok
+```
+
+Then set the watch app's **Shared list URL** to
+`http://<minipc-ip>:8917/graphql/<your-list-uuid>`.
+
+To reach the MiniPC from outside the LAN (phone on cellular, etc.):
+
+* **HTTPS with a hostname** — point a DNS record at the MiniPC, enable the
+  commented-out `caddy` service in `docker-compose.yml` with a `Caddyfile`
+  (`relay.example.com { reverse_proxy heb-relay:8917 }`), and use
+  `https://relay.example.com/graphql/<uuid>`. Caddy gets a Let's Encrypt cert
+  automatically.
+* **Tailscale** — install Tailscale on the MiniPC and phone: `tailscale up` and
+  use `http://<minipc-tailnet-name>:8917/graphql/<uuid>`, or
+  `tailscale serve 8917` for HTTPS on the tailnet.
+
+The relay runs a real headless Chromium to pass Imperva's sensor challenge.
+A residential IP is a safer bet than a datacenter one; if a request ever gets
+blocked, the relay just retries with a fresh page load.
+
 > **Manifest v2 note:** SDK 4.44 builds stamp `manifestVersion: 2`, under which
 the Core Devices app only allows network requests covered by the app's
-`usesPermissions`. This app declares `Internet` (www.heb.com) and `LocalNetwork`
-(for the relay) — keep those in `package.json`.
+`usesPermissions`. This app declares `LocalNetwork` and `Internet` (all hosts —
+so www.heb.com and any relay hostname both work) — keep those in `package.json`.
 
 ## How it works
 

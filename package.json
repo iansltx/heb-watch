@@ -24,12 +24,7 @@
     "capabilities": ["configurable"],
     "usesPermissions": [
       "LocalNetwork",
-      {
-        "name": "Internet",
-        "parameters": {
-          "domains": ["www.heb.com", "heb.com"]
-        }
-      }
+      "Internet"
     ],
     "watchapp": {
       "watchface": false
