@@ -91,9 +91,9 @@ tools only.
 adb install -r build/companion/heb-list-bridge.apk   # or copy to the phone and open
 ```
 
-(`ANDROID_HOME` / `BUILD_TOOLS` override the SDK location; the committed
-`companion/heblist.keystore` signs the APK so later builds install over the
-top.)
+(`ANDROID_HOME` / `BUILD_TOOLS` override the SDK location. The first build
+generates a local signing keystore at `companion/heblist.keystore` — it's
+gitignored; keep it so later builds install over the top.)
 
 **Using it**
 
