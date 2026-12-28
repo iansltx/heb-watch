@@ -98,7 +98,9 @@ top.)
 **Using it**
 
 1. In the H-E-B app, open your shopping list → Share → **HEB List Bridge**.
-   The watch app opens and fills in (H-E-B name, items, aisles, categories).
+   The first time, the Core Devices app pops a permission prompt — allow
+   PebbleKit messages from HEB List Bridge. The watch app opens and fills in
+   (H-E-B name, items, aisles, categories).
 2. Checking an item off on the watch is recorded locally by the companion (per
    item id) and merged into every later push, same idea as the pkjs checks.
 3. Refresh on the watch (long-press select) → the companion posts a
@@ -111,12 +113,13 @@ header shows *Share from H-E-B app*). The companion's AppMessage key numbers
 are hardcoded in `PebbleBridge.java` — they must match `package.json`'s
 `messageKeys` order (10000 + index).
 
-> **WebView caveat:** the companion relies on the phone's Android System
-> WebView passing H-E-B's Imperva sensor challenge. On emulators (including
-> the current Android 16 image, WebView 133) H-E-B keeps returning its 403
-> "Pardon Our Interruption" challenge page — emulator/WebView detection — so
-> the pipeline was verified end-to-end against the captured SSR page instead.
-> Your phone's WebView is the real-network test on the first share.
+> **WebView note:** the companion relies on the phone's Android System
+> WebView passing H-E-B's Imperva sensor challenge. Verified live on a Pixel
+> 11 Pro (Android 17, WebView 159): the challenge passes, the shared list is
+> extracted and pushed to the watch. Emulators (even the current Android 16 /
+> WebView 133 image) stay in H-E-B's 403 challenge loop — emulator detection
+> — so the emulator is only useful for testing the pipeline against a captured
+> page.
 
 ## H-E-B's bot protection (401)
 

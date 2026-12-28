@@ -180,11 +180,17 @@ Imperva's enforcement tightened since the original capture:
 * Emulator testing (Dec 2026): API 30 / 33 images (Chromium 83 / 105
   WebViews) and the current Android 16 image (WebView 133, engine-matched and
   stripped UAs both tried) all get H-E-B's HTTP 403 "Pardon Our Interruption"
-  challenge loop from inside the emulator — Imperva appears to detect the
-  emulator/WebView environment. Desktop Chrome from the same network passes.
-  The pipeline itself was verified end-to-end on the Android 16 emulator using
-  the captured SSR page (108 items -> 110 AppMessage broadcasts; toggle
+  challenge loop from inside the emulator — Imperva detects the emulator
+  environment. The pipeline itself was verified on the Android 16 emulator
+  using the captured SSR page (108 items -> 110 AppMessage broadcasts; toggle
   receive + ACK + local-check merge).
+* **Verified live on a Pixel 11 Pro (Android 17, WebView 159, Dec 2026):**
+  the stripped-UA WebView passes the Imperva challenge, the shared list loads
+  (126 items, sorts applied server-side) and the push reaches the watch.
+  On first use the Core Devices app pops a permission prompt (PebbleKit
+  messages from the companion); once approved it logs "Got outbound message"
+  per AppMessage (~130 events for the 126-item push at the 120 ms pacing).
+  Before approval it drops them with "PebbleKit not allowed for HEB List".
 
 ## Settings
 
