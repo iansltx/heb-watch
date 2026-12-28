@@ -22,6 +22,15 @@
       "gabbro"
     ],
     "capabilities": ["configurable"],
+    "usesPermissions": [
+      "LocalNetwork",
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": ["www.heb.com", "heb.com"]
+        }
+      }
+    ],
     "watchapp": {
       "watchface": false
     },

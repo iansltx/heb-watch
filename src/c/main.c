@@ -63,6 +63,7 @@ static char s_list_name[48];
 static char s_status_message[96];
 static uint8_t s_status = ST_LOADING;
 static uint8_t s_list_flags = 0;
+static bool s_refresh_requested = false;
 
 static GFont s_font_name;
 static GFont s_font_sub;
@@ -200,6 +201,16 @@ static GSize measure_text(const char *text, GFont font, int16_t w, int16_t lines
       text, font, box, GTextOverflowModeWordWrap, GTextAlignmentLeft);
 }
 
+// Info-row line heights derived from the active fonts (they scale with the
+// user's preferred content size).
+static int16_t info_title_h(void) {
+  return font_line_height(s_font_name) + 3;
+}
+
+static int16_t info_msg_h(void) {
+  return s_status_message[0] != '\0' ? (font_line_height(s_font_sub) + 3) : 0;
+}
+
 static void draw_row(GContext *ctx, const Layer *cell_layer, MenuIndex *cell_index,
                      void *callback_context) {
   GRect cell = layer_get_bounds(cell_layer);
@@ -213,11 +224,12 @@ static void draw_row(GContext *ctx, const Layer *cell_layer, MenuIndex *cell_ind
     // something transient to say (loading/error); height shrinks accordingly.
     char title[NAME_LEN + 12];
     build_title(title, sizeof(title));
-    GRect box1 = GRect(6, cell.origin.y + 2, cell.size.w - 10, 22);
+    GRect box1 = GRect(6, cell.origin.y + 2, cell.size.w - 10, info_title_h() - 2);
     graphics_draw_text(ctx, title, s_font_name, box1,
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
     if (s_status_message[0] != '\0') {
-      GRect box2 = GRect(6, cell.origin.y + 24, cell.size.w - 10, 18);
+      GRect box2 = GRect(6, cell.origin.y + info_title_h(), cell.size.w - 10,
+                         info_msg_h() - 2);
       graphics_draw_text(ctx, s_status_message, s_font_sub, box2,
                          GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
     }
@@ -281,7 +293,7 @@ static int16_t get_cell_height(struct MenuLayer *menu_layer, MenuIndex *cell_ind
                                void *callback_context) {
   GRect bounds = layer_get_bounds(menu_layer_get_layer(menu_layer));
   if (cell_index->section == 0) {
-    return (s_status_message[0] != '\0') ? 44 : 24; // info row
+    return info_title_h() + info_msg_h(); // info row
   }
   int16_t idx = cell_to_item_index(cell_index);
   if (idx < 0) return 44;
@@ -319,6 +331,7 @@ static void request_refresh(MenuLayer *menu_layer) {
     app_message_outbox_send();
     s_status = ST_LOADING;
     safe_copy(s_status_message, sizeof(s_status_message), "Refreshing...");
+    s_refresh_requested = true;
     layer_mark_dirty(menu_layer_get_layer(menu_layer));
   }
 }
@@ -354,6 +367,21 @@ static void select_long_click(struct MenuLayer *menu_layer, MenuIndex *cell_inde
 // ---------------------------------------------------------------------------
 // Status / list assembly
 // ---------------------------------------------------------------------------
+
+// Respect Quiet Time for vibrations (Core OS: apps should avoid disturbing
+// actions while quiet time is active).
+static void feedback_pulse(void) {
+  if (!quiet_time_is_active()) {
+    vibes_short_pulse();
+  }
+}
+
+// Refresh feedback via the color backlight (Core Time 2 / Core 2 Duo; no-op
+// on platforms without a color backlight).
+static void feedback_light(GColor color) {
+  light_set_color(color);
+  light_enable_interaction();
+}
 
 static void update_status_line(void) {
   switch (s_status) {
@@ -426,7 +454,11 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     safe_copy(s_status_message, sizeof(s_status_message),
               msg ? msg->value->cstring : "");
     if (s_status == ST_ERROR) {
-      vibes_short_pulse();
+      feedback_pulse();
+      if (s_refresh_requested) {
+        s_refresh_requested = false;
+        feedback_light(GColorRed);
+      }
     }
     menu_reload();
     return;
@@ -445,7 +477,7 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
       s_status = ST_ERROR;
       safe_copy(s_status_message, sizeof(s_status_message),
                 "List too large for watch");
-      vibes_short_pulse();
+      feedback_pulse();
       menu_reload();
       return;
     }
@@ -490,6 +522,10 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
     rebuild_sections();
     APP_LOG(APP_LOG_LEVEL_INFO, "end: count=%u total=%u secs=%u",
             s_item_count, s_item_total, s_section_count);
+    if (s_refresh_requested) {
+      s_refresh_requested = false;
+      feedback_light((s_list_flags & FLAG_CACHED) ? GColorYellow : GColorGreen);
+    }
     menu_reload();
     return;
   }
@@ -535,8 +571,26 @@ static void window_unload(Window *window) {
 }
 
 static void init(void) {
-  s_font_name = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
-  s_font_sub = fonts_get_system_font(FONT_KEY_GOTHIC_14);
+  // Scale text with the user's preferred content size (Core OS; Emery adds
+  // Extra Large). Defaults on the OS are Medium, matching the original look.
+  switch (preferred_content_size()) {
+    case PreferredContentSizeSmall:
+      s_font_name = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+      s_font_sub = fonts_get_system_font(FONT_KEY_GOTHIC_14);
+      break;
+    case PreferredContentSizeLarge:
+      s_font_name = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
+      s_font_sub = fonts_get_system_font(FONT_KEY_GOTHIC_18);
+      break;
+    case PreferredContentSizeExtraLarge:
+      s_font_name = fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD);
+      s_font_sub = fonts_get_system_font(FONT_KEY_GOTHIC_24);
+      break;
+    default:
+      s_font_name = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
+      s_font_sub = fonts_get_system_font(FONT_KEY_GOTHIC_14);
+      break;
+  }
 
   // Opt into touch navigation (Core Time 2 / Core 2 Duo): the firmware's gesture
   // bridge maps swipes/taps on the MenuLayer to up/down/select button presses

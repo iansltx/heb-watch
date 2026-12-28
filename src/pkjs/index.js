@@ -266,7 +266,7 @@ function xhrPost(url, body, onDone) {
     console.log('xhr onerror');
     onDone(0, '');
   };
-  xhr.timeout = 20000;
+  xhr.timeout = 45000;
   xhr.ontimeout = function () {
     onDone(0, '');
   };

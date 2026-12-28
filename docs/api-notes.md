@@ -114,6 +114,29 @@ that is not `heb.com` is used verbatim as the GraphQL endpoint (`endpointFor()` 
 `src/pkjs/index.js`). `tools/mock-heb-graphql.py` serves the same response shape for
 emulator testing and can be adapted into a cookie-carrying relay in that case.
 
+## WAF status update (Dec 2026)
+
+Imperva's enforcement tightened since the original capture:
+
+* Bare HTTP clients (incl. PebbleKit JS XHR, python/curl): `POST /graphql` returns
+  `401` JSON `{"errorCode":"15", "description":"...ad blocker, antivirus software,
+  VPN, or firewall...use the My H-E-B app", ...}` `x-iinfo` headers confirm Imperva.
+* Requests with browser-like headers (`Referer`, Chrome UA, `Origin`, apollo client
+  headers) get a `502` HTML sensor-challenge page (`/_Incapsula_Resource` script)
+  — passing requires executing that JS, which pkjs cannot do.
+* `GET /shopping-list/shared/<uuid>` (SSR page): `403` block page for bare clients
+  and mobile UAs alike.
+* A real Chrome session still works: the SSR page ships the whole list in
+  `__NEXT_DATA__` at `props.pageProps.listData` (`id`, `name`, `totalItemCount`,
+  `itemPage.items[]` with the same item shape as GraphQL), and the page honours
+  the share-link query params `?sort=CATEGORY|STORE_LOCATION|ALPHABETICAL` and
+  `&sortDirection=ASC|DESC` server-side.
+* **Conclusion:** the phone cannot pass on its own; `tools/relay/relay.js` runs a
+  real Chrome (Playwright + installed Chrome, stealth-patched) on the user's
+  machine, fetches the SSR `__NEXT_DATA__`, and serves the GraphQL response shape
+  the app expects. Point the app's list URL at the relay's
+  `http://<lan-ip>:8917/graphql/<uuid>`.
+
 ## Settings
 
 * App settings page is generated locally by Clay (`@rebble/clay`) as a `data:` URI —

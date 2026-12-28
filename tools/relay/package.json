@@ -1,0 +1,13 @@
+{
+  "name": "heb-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local relay for HEB List: fetches shared lists with a real Chrome session (passes Imperva's sensor challenge) and serves the response shape the watch app expects.",
+  "main": "relay.js",
+  "scripts": {
+    "start": "node relay.js"
+  },
+  "dependencies": {
+    "playwright-core": "^1.63.0"
+  }
+}

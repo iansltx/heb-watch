@@ -15,6 +15,10 @@ shopping list on your wrist and lets you check items off while you shop.
 * Touch (Core Time 2 / Core 2 Duo): swipe to scroll the list, tap an item to
   check it off, tap the info row to refresh. Requires *Touch navigation*
   enabled in the watch's system settings; buttons keep working either way.
+* Follows the watch's preferred text size (the OS content-size setting; Extra
+  Large on the Time 2), respects Quiet Time for vibrations, and uses the color
+  backlight for refresh feedback where available (green fresh, yellow cached
+  fallback, red on error).
 * Check-off state is **local** (per item, persisted on the phone) — H-E-B's public
   API does not expose a check-off mutation for shared lists, which are view-only
   to guests. See `docs/api-notes.md` for details.
@@ -68,6 +72,33 @@ Verified live (Sept 2026): real list from `www.heb.com/graphql` through the
 Core Devices app on a Pebble Time 2 — fetch, display, and check-off all work;
 the phone-side request is not blocked by H-E-B's bot protection.
 
+## When H-E-B blocks the phone (401)
+
+H-E-B's web API sits behind Imperva bot protection. Plain HTTP clients —
+including the watch app's PebbleKit JS XHR — now get a `401` JSON `errorCode 15`
+denial; browser-like headers get the JS sensor challenge, which only a real
+browser can solve. The app surfaces this as `Blocked by HEB (401)`.
+
+If the phone's own requests are blocked, run the bundled relay on a computer on
+the same Wi-Fi (needs Google Chrome installed):
+
+```sh
+cd tools/relay && npm install      # once: installs playwright-core
+node tools/relay/relay.js          # serves http://0.0.0.0:8917/graphql/<uuid>
+```
+
+The relay drives a real Chrome session to load the shared list page and serves
+the same response shape the app expects. Then set the app's **Shared list URL**
+to `http://<computer-lan-ip>:8917/graphql/<your-list-uuid>` — any non-heb.com
+URL is used verbatim as the endpoint. The relay honours the sort setting
+(mapped to the page's own `?sort=` parameters) and takes ~2s per request once
+warm (~20s on the first request while Chrome solves the sensor challenge).
+
+> **Manifest v2 note:** SDK 4.44 builds stamp `manifestVersion: 2`, under which
+the Core Devices app only allows network requests covered by the app's
+`usesPermissions`. This app declares `Internet` (www.heb.com) and `LocalNetwork`
+(for the relay) — keep those in `package.json`.
+
 ## How it works
 
 ```
@@ -92,7 +123,10 @@ pebble install --emulator basalt
 The injector also accepts `[hide_checked] [sort_order]` (one of `category`,
 `aisle`, `aisle-desc`, `az`, `za` — `aisle` is H-E-B's "most efficient route")
 for testing sorts; the mock honors the requested sort, and the real gateway's
-sort enum is documented in `docs/api-notes.md`.
+sort enum is documented in `docs/api-notes.md`. It writes into the newest
+installed SDK version's emulator storage automatically. To test against the
+live list instead of the mock, start `tools/relay/relay.js` and point the
+injected URL at it (`http://localhost:8917/graphql/<uuid>`).
 
 Any URL containing a UUID that is **not** heb.com is used verbatim as the GraphQL
 endpoint (that's how the mock works; it also doubles as a relay escape hatch if

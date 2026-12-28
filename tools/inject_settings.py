@@ -25,11 +25,24 @@ hide = (sys.argv[3] if len(sys.argv) > 3 else "false") == "true"
 sort_order = sys.argv[4] if len(sys.argv) > 4 else "category"
 reset = (sys.argv[5] if len(sys.argv) > 5 else "false") == "true"
 
-sdk_dirs = sorted(glob.glob(os.path.join(PERSIST, "[0-9]*.[0-9]*.[0-9]*")), reverse=True)
-if not sdk_dirs:
-    raise SystemExit("no Pebble SDK found in %s" % PERSIST)
+def newest_sdk_dir():
+    cands = []
+    for name in os.listdir(PERSIST):
+        full = os.path.join(PERSIST, name)
+        if os.path.isdir(full) and name[0].isdigit():
+            try:
+                key = tuple(int(p) for p in name.split("."))
+            except ValueError:
+                continue
+            cands.append((key, full))
+    if not cands:
+        raise SystemExit("no Pebble SDK persist dir found in %s" % PERSIST)
+    return max(cands)[1]
 
-path = os.path.join(sdk_dirs[0], platform, "localstorage", UUID)
+
+sdk_dir = newest_sdk_dir()
+
+path = os.path.join(sdk_dir, platform, "localstorage", UUID)
 os.makedirs(os.path.dirname(path), exist_ok=True)
 db = dbm.dumb.open(path, "c")
 settings = {"ListUrl": url, "HideChecked": hide, "SortOrder": sort_order}
@@ -38,4 +51,4 @@ if reset:
 db["clay-settings"] = json.dumps(settings)
 db.close()
 print("injected settings for %s (%s): %s sort=%s reset=%s" %
-      (platform, os.path.basename(sdk_dirs[0]), url, sort_order, reset))
+      (platform, os.path.basename(sdk_dir), url, sort_order, reset))
