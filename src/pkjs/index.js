@@ -46,9 +46,8 @@ function useCategoryGroups() {
 }
 
 // A settings URL pointing at heb.com uses the real gateway. Any other URL is
-// used directly as a GraphQL endpoint (proxy/mock for testing, or a relay if
-// HEB's bot protection ever blocks the phone). The list id is extracted via
-// UUID from wherever it appears in the URL.
+// used directly as a GraphQL endpoint (the mock gateway for testing). The list
+// id is extracted via UUID from wherever it appears in the URL.
 function endpointFor(url) {
   return /heb\.com/i.test(url) ? GRAPHQL_URL : String(url).trim();
 }

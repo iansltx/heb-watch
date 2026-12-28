@@ -80,8 +80,8 @@ the list title + `https://www.heb.com/shopping-list/shared/<uuid>`), loads the
 shared list page in a WebView (a real browser context — passes Imperva's
 sensor challenge), reads `props.pageProps.listData` from `__NEXT_DATA__`, and
 pushes the items — name, **aisle/location**, category, quantity, checked —
-straight to the watch over the Pebble phone app's AppMessage broadcast
-protocol (Core JSON dialect, legacy binary fallback). No relay needed.
+straight to the watch over the Core Devices app's AppMessage broadcast
+protocol (JSON dialect).
 
 It's plain Java with no AndroidX/Gradle: build with the SDK command-line
 tools only.
@@ -107,82 +107,38 @@ top.)
    watch settings (category, most efficient route ±, A-Z, Z-A).
 
 Leave the watch app's *Shared list URL* empty when using the companion (the
-header shows *Share from H-E-B app*); the relay URL setting still works
-alongside it if you prefer. The companion's AppMessage key numbers are
-hardcoded in `PebbleBridge.java` — they must match `package.json`'s
+header shows *Share from H-E-B app*). The companion's AppMessage key numbers
+are hardcoded in `PebbleBridge.java` — they must match `package.json`'s
 `messageKeys` order (10000 + index).
 
 > **WebView caveat:** the companion relies on the phone's Android System
-> WebView being modern enough to solve H-E-B's sensor challenge (it's
-> Chrome-based and updated by Play). The pipeline was verified end-to-end on
-> an emulator against the captured SSR page; the emulator's own 2022-era
-> WebView was too old to pass the live challenge, so the first live share on
-> your phone is the real-network test. If H-E-B still blocks the WebView on
-> your phone, the relay (below) remains the fallback.
+> WebView passing H-E-B's Imperva sensor challenge. On emulators (including
+> the current Android 16 image, WebView 133) H-E-B keeps returning its 403
+> "Pardon Our Interruption" challenge page — emulator/WebView detection — so
+> the pipeline was verified end-to-end against the captured SSR page instead.
+> Your phone's WebView is the real-network test on the first share.
 
-## When H-E-B blocks the phone (401)
+## H-E-B's bot protection (401)
 
-H-E-B's web API sits behind Imperva bot protection. Plain HTTP clients —
-including the watch app's PebbleKit JS XHR — now get a `401` JSON `errorCode 15`
-denial; browser-like headers get the JS sensor challenge, which only a real
-browser can solve. The app surfaces this as `Blocked by HEB (401)`.
-
-If the phone's own requests are blocked, run the bundled relay on a computer on
-the same Wi-Fi (needs Google Chrome installed):
-
-```sh
-cd tools/relay && npm install      # once: installs playwright-core
-node tools/relay/relay.js          # serves http://0.0.0.0:8917/graphql/<uuid>
-```
-
-The relay drives a real Chrome session to load the shared list page and serves
-the same response shape the app expects. Then set the app's **Shared list URL**
-to `http://<computer-lan-ip>:8917/graphql/<your-list-uuid>` — any non-heb.com
-URL is used verbatim as the endpoint. The relay honours the sort setting
-(mapped to the page's own `?sort=` parameters) and takes ~2s per request once
-warm (~20s on the first request while Chrome solves the sensor challenge).
-
-### Running the relay on a MiniPC (Docker)
-
-Copy `tools/relay/` to the Linux box and start it with Docker Compose — it
-builds an image with Node + Chromium and keeps a persistent Chrome profile in
-`./data` (so the Imperva cookie stays warm across restarts):
-
-```sh
-scp -r tools/relay you@minipc:~/heb-relay
-ssh you@minipc 'cd ~/heb-relay && docker compose up -d --build'
-```
-
-Smoke-test from anywhere on the network:
-
-```sh
-curl http://<minipc-ip>:8917/healthz          # -> ok
-```
-
-Then set the watch app's **Shared list URL** to
-`http://<minipc-ip>:8917/graphql/<your-list-uuid>`.
-
-To reach the MiniPC from outside the LAN (phone on cellular, etc.):
-
-* **HTTPS with a hostname** — point a DNS record at the MiniPC, enable the
-  commented-out `caddy` service in `docker-compose.yml` with a `Caddyfile`
-  (`relay.example.com { reverse_proxy heb-relay:8917 }`), and use
-  `https://relay.example.com/graphql/<uuid>`. Caddy gets a Let's Encrypt cert
-  automatically.
-* **Tailscale** — install Tailscale on the MiniPC and phone: `tailscale up` and
-  use `http://<minipc-tailnet-name>:8917/graphql/<uuid>`, or
-  `tailscale serve 8917` for HTTPS on the tailnet.
-
-The relay runs a real headless Chromium to pass Imperva's sensor challenge.
-A residential IP is a safer bet than a datacenter one; if a request ever gets
-blocked, the relay just retries with a fresh page load.
-
-> **Manifest v2 note:** SDK 4.44 builds stamp `manifestVersion: 2`, under which
-the Core Devices app only allows network requests covered by the app's
-`usesPermissions`. This app declares `LocalNetwork` and `Internet` (all hosts —
-so www.heb.com and any relay hostname both work) — keep those in `package.json`.
+H-E-B's web API sits behind Imperva bot protection: plain HTTP clients —
+including the watch app's PebbleKit JS XHR — get a `401` JSON `errorCode 15`
+denial, and browser-like headers get a JS sensor challenge that only a real
+browser can solve. That's why a direct `Shared list URL` fetch from the phone
+shows `Blocked by HEB (401)` in practice, and why the **companion app**
+(above) is how lists get to the watch: sharing from the H-E-B app goes
+through a WebView, which is a real browser context.
 
 ## How it works
+
+```
+H-E-B app share → HEB List Bridge (WebView + __NEXT_DATA__) → AppMessage broadcast
+                                                                 ↓
+HEB (www.heb.com/graphql)  <-minimal GraphQL query-  PebbleKit JS (src/pkjs)
+                              |  localStorage: settings, local checks, cache
+                              v  AppMessage (item name/location/checked...)
+                          Watch UI (src/c) — MenuLayer, wrapped text, checkbox
+```
+
 
 ```
 HEB (www.heb.com/graphql)  <-minimal GraphQL query-  PebbleKit JS (src/pkjs)
@@ -207,11 +163,13 @@ The injector also accepts `[hide_checked] [sort_order]` (one of `category`,
 `aisle`, `aisle-desc`, `az`, `za` — `aisle` is H-E-B's "most efficient route")
 for testing sorts; the mock honors the requested sort, and the real gateway's
 sort enum is documented in `docs/api-notes.md`. It writes into the newest
-installed SDK version's emulator storage automatically. To test against the
-live list instead of the mock, start `tools/relay/relay.js` and point the
-injected URL at it (`http://localhost:8917/graphql/<uuid>`).
+installed SDK version's emulator storage automatically.
 
 Any URL containing a UUID that is **not** heb.com is used verbatim as the GraphQL
-endpoint (that's how the mock works; it also doubles as a relay escape hatch if
-H-E-B's bot protection ever blocks the phone). See `docs/api-notes.md` for the
+endpoint (that's how the mock works). See `docs/api-notes.md` for the
 reverse-engineered H-E-B API.
+
+> **Manifest v2 note:** SDK 4.44 builds stamp `manifestVersion: 2`, under which
+> the Core Devices app only allows network requests covered by the app's
+> `usesPermissions`. This app declares `LocalNetwork` (for localhost mock
+> testing) and `Internet` — keep those in `package.json`.

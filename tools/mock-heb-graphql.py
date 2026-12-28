@@ -7,8 +7,6 @@ Run it, then set the app's "Shared list URL" to:
 
     http://<host>:8917/graphql/<any-uuid>
 
-If HEB's bot protection ever blocks the watch app's phone traffic, the same
-script can be adapted as a relay to the real gateway.
 """
 
 import json

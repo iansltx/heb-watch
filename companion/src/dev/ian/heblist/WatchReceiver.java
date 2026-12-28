@@ -14,8 +14,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Receives AppMessages from the watch app routed by the Pebble phone app
- * (com.getpebble.action.app.RECEIVE), both dialects. Handles:
+ * Receives AppMessages from the watch app routed by the Core Devices phone app
+ * (com.getpebble.action.app.RECEIVE, JSON dialect). Handles:
  *  - AppToggleItem + AppItemChecked: record the user's local check-off for
  *    the item at that index in the last pushed list.
  *  - AppRefresh: post a notification that opens ShareActivity to re-fetch and
@@ -29,31 +29,18 @@ public class WatchReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
         if (intent == null || !PebbleBridge.ACTION_RECEIVE.equals(intent.getAction())) return;
 
-        Map<Integer, PebbleBridge.Tuple> dict;
         String jsonMsg = intent.getStringExtra(PebbleBridge.EXTRA_MSG_DATA);
-        if (jsonMsg != null) {
-            UUID uuid = null;
-            if (Build.VERSION.SDK_INT >= 33) {
-                uuid = intent.getSerializableExtra(PebbleBridge.EXTRA_UUID, UUID.class);
-            } else {
-                Object o = intent.getSerializableExtra(PebbleBridge.EXTRA_UUID);
-                if (o instanceof UUID) uuid = (UUID) o;
-            }
-            if (uuid == null || !PebbleBridge.APP_UUID.equals(uuid)) return;
-            PebbleBridge.ack(context, intent.getIntExtra(PebbleBridge.EXTRA_TRANSACTION_ID, -1));
-            dict = PebbleBridge.parseJsonDict(jsonMsg);
+        if (jsonMsg == null) return;
+        UUID uuid = null;
+        if (Build.VERSION.SDK_INT >= 33) {
+            uuid = intent.getSerializableExtra(PebbleBridge.EXTRA_UUID, UUID.class);
         } else {
-            byte[] data = intent.getByteArrayExtra(PebbleBridge.EXTRA_MSG_DATA);
-            if (data == null || data.length < 16) return;
-            UUID uuid = PebbleBridge.uuidFromBytes(new byte[]{
-                    data[0], data[1], data[2], data[3], data[4], data[5], data[6], data[7],
-                    data[8], data[9], data[10], data[11], data[12], data[13], data[14], data[15]});
-            if (!PebbleBridge.APP_UUID.equals(uuid)) return;
-            PebbleBridge.ack(context, intent.getIntExtra(PebbleBridge.EXTRA_TRANSACTION_ID, -1));
-            dict = PebbleBridge.parseLegacy(data, 16);
+            Object o = intent.getSerializableExtra(PebbleBridge.EXTRA_UUID);
+            if (o instanceof UUID) uuid = (UUID) o;
         }
-
-        handleDict(context, dict);
+        if (uuid == null || !PebbleBridge.APP_UUID.equals(uuid)) return;
+        PebbleBridge.ack(context, intent.getIntExtra(PebbleBridge.EXTRA_TRANSACTION_ID, -1));
+        handleDict(context, PebbleBridge.parseJsonDict(jsonMsg));
     }
 
     private void handleDict(Context context, Map<Integer, PebbleBridge.Tuple> dict) {

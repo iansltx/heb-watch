@@ -183,9 +183,7 @@ public class ShareActivity extends Activity {
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
-        // Imperva flags the WebView UA's "; wv" token; present as regular mobile Chrome.
-        ws.setUserAgentString("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/152.0.0.0 Mobile Safari/537.36");
+        ws.setUserAgentString(buildBrowserUserAgent(ws.getUserAgentString()));
         webView.setWebViewClient(new PageLogger());
         root.addView(webView);
 
@@ -237,6 +235,20 @@ public class ShareActivity extends Activity {
                 setStatus("Share a shopping list from the H-E-B app (Share → HEB List Bridge), or paste a list URL above.");
             }
         }
+    }
+
+    /**
+     * Imperva flags WebView UAs (the "; wv" token and the Version/4.0 prefix). Swap
+     * the WebView's own UA for regular mobile Chrome using the SAME engine version
+     * it reports (a version mismatch would itself look like a spoofed browser).
+     */
+    private static String buildBrowserUserAgent(String defaultUa) {
+        if (defaultUa == null || defaultUa.isEmpty()) {
+            return "Mozilla/5.0 (Linux; Android 16; Pixel 8) AppleWebKit/537.36 " +
+                    "(KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36";
+        }
+        // Strip the WebView markers, keeping the device and engine version intact.
+        return defaultUa.replace("; wv", "").replace("Version/4.0 ", "");
     }
 
     private static String extractUuid(String s) {

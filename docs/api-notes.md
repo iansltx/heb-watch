@@ -107,12 +107,12 @@ Notes:
 implements check-off locally on the phone (persisted per item id in PebbleKit JS
 `localStorage`), merged over live server state on each refresh.
 
-## Relay / mock escape hatch
+## Mock gateway for emulator testing
 
-If the phone's XHRs ever get blocked by the WAF, any settings URL containing a UUID
-that is not `heb.com` is used verbatim as the GraphQL endpoint (`endpointFor()` in
-`src/pkjs/index.js`). `tools/mock-heb-graphql.py` serves the same response shape for
-emulator testing and can be adapted into a cookie-carrying relay in that case.
+Any settings URL containing a UUID that is not `heb.com` is used verbatim as the
+GraphQL endpoint (`endpointFor()` in `src/pkjs/index.js`).
+`tools/mock-heb-graphql.py` serves the same response shape for emulator testing
+(and honors the requested sort).
 
 ## WAF status update (Dec 2026)
 
@@ -131,11 +131,9 @@ Imperva's enforcement tightened since the original capture:
   `itemPage.items[]` with the same item shape as GraphQL), and the page honours
   the share-link query params `?sort=CATEGORY|STORE_LOCATION|ALPHABETICAL` and
   `&sortDirection=ASC|DESC` server-side.
-* **Conclusion:** the phone cannot pass on its own; `tools/relay/relay.js` runs a
-  real Chrome (Playwright + installed Chrome, stealth-patched) on the user's
-  machine, fetches the SSR `__NEXT_DATA__`, and serves the GraphQL response shape
-  the app expects. Point the app's list URL at the relay's
-  `http://<lan-ip>:8917/graphql/<uuid>`.
+* **Conclusion:** a bare phone-side XHR cannot pass; the browser-context route is
+  the Android companion app (below), which loads the SSR page in a WebView and
+  pushes the parsed items to the watch.
 
 ## My H-E-B Android app findings (v2.91.0.108 APK)
 
@@ -157,7 +155,7 @@ Imperva's enforcement tightened since the original capture:
   remote config (server-side enforcement unknown but plausible), and there is no
   App Check header on the HEB GraphQL client itself — the patch would need to
   reimplement the Core Devices PebbleKit broadcast protocol in smali to deliver
-  anything to the watch. The real-Chrome relay achieves the same outcome without
+  anything to the watch. The companion app achieves the same outcome without
   touching the app.
 
 ## Android companion (share-target app)
@@ -172,13 +170,21 @@ Imperva's enforcement tightened since the original capture:
   `product.fullDisplayName`, `product.productLocation.location` (aisle),
   `groupHeader`, `quantity`, `checked` — the same shape as GraphQL.
 * The companion pushes those as AppMessages over the Core Devices app's
-  PebbleKit broadcast protocol (JSON dialect; legacy binary fallback), reusing
+  PebbleKit broadcast protocol (JSON dialect), reusing
   the existing watch-app message keys (Begin/Item*/End). Toggles from the
   watch come back over `ACTION_RECEIVE` and are stored locally.
 * Android WebView's UA carries a `; wv` token that Imperva treats as suspicious;
-  the companion overrides the UA to regular mobile Chrome. Old WebView engines
-  (emulator API 30/33 images) still can't solve the challenge; current phone
-  WebViews (Chrome 15x) are expected to behave like desktop Chrome did.
+  the companion swaps in a UA derived from the WebView's own default UA with
+  the WebView markers stripped (same device + engine version, no version
+  mismatch).
+* Emulator testing (Dec 2026): API 30 / 33 images (Chromium 83 / 105
+  WebViews) and the current Android 16 image (WebView 133, engine-matched and
+  stripped UAs both tried) all get H-E-B's HTTP 403 "Pardon Our Interruption"
+  challenge loop from inside the emulator — Imperva appears to detect the
+  emulator/WebView environment. Desktop Chrome from the same network passes.
+  The pipeline itself was verified end-to-end on the Android 16 emulator using
+  the captured SSR page (108 items -> 110 AppMessage broadcasts; toggle
+  receive + ACK + local-check merge).
 
 ## Settings
 

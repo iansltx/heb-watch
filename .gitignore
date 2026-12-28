@@ -23,5 +23,3 @@ package-lock.json
 # APK added for reverse-engineering (not part of the repo)
 My H-E-B.apk
 
-# relay runtime data (persistent Chrome profile)
-tools/relay/data/
